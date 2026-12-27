@@ -1,3 +1,45 @@
+
+name: K8S GitOps CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "k8s/**"
+      - "helm/**"
+      - "argocd/**"
+      - ".github/workflows/**"
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "k8s/**"
+      - "helm/**"
+      - "argocd/**"
+      - ".github/workflows/**"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Kubernetes and Helm
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
           go-version: "stable"
 
       - name: Install Kubeconform
@@ -13,26 +55,33 @@
       - name: Install yamllint
         run: python -m pip install --upgrade yamllint
 
-      # Helm templates contain Go-template expressions such as {{ .Values.* }}.
-      # Validate ordinary YAML files with yamllint; validate templates with Helm.
+      # Validate normal YAML files only.
+      # Helm templates are validated separately.
       - name: Validate YAML files
         run: |
-          yamllint -d relaxed             k8s/             argocd/             helm/app/Chart.yaml             helm/app/values.yaml
+          yamllint -d relaxed \
+            k8s/ \
+            argocd/ \
+            helm/app/Chart.yaml \
+            helm/app/values.yaml
 
       - name: Lint Helm chart
         run: helm lint ./helm/app
 
       - name: Render Helm templates
         run: |
-          helm template my-app ./helm/app             --namespace production             > rendered-manifests.yaml
+          helm template my-app ./helm/app \
+            --namespace production \
+            > rendered-manifests.yaml
 
       - name: Validate Kubernetes manifests
         run: |
-          kubeconform -strict -ignore-missing-schemas -summary             k8s/*.yaml
+          kubeconform -strict -ignore-missing-schemas -summary \
+            k8s/*.yaml
 
       - name: Validate rendered Helm manifests
         run: |
           kubeconform -strict -summary rendered-manifests.yaml
 
-      - name: CI success
+      - name: CI Success
         run: echo "All Kubernetes and Helm validations passed!"
